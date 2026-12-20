@@ -1,43 +1,165 @@
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import api from "./api";
 import "./App.css";
 
-const branches = [
-  { id: 1, name: "KFC Blue Area" },
-  { id: 2, name: "KFC Saddar" },
-  { id: 3, name: "KFC Gulberg" },
-  { id: 4, name: "KFC Clifton" },
-  { id: 5, name: "KFC Peshawar" },
-  { id: 6, name: "KFC Faisalabad" },
-  { id: 7, name: "KFC Multan" },
-  { id: 8, name: "KFC Attock" },
-  { id: 9, name: "KFC Sialkot" },
-  { id: 10, name: "KFC Gujranwala" },
-  { id: 11, name: "KFC Abbottabad" },
-  { id: 12, name: "KFC Quetta" },
-  { id: 13, name: "KFC Sargodha" },
-  { id: 14, name: "KFC Bahawalpur" },
-  { id: 15, name: "KFC Gujrat" }
-];
+const emptyEmployee = {
+  branchId: "",
+  employeeName: "",
+  phone: "",
+  email: "",
+  designation: "",
+  salary: "",
+  hireDate: ""
+};
+
+const emptyCustomer = {
+  firstName: "",
+  lastName: "",
+  phone: "",
+  email: "",
+  gender: "Male"
+};
+
+const emptyInventory = {
+  branchId: "",
+  ingredientName: "",
+  quantity: "",
+  unit: "",
+  reorderLevel: ""
+};
+
+const getId = (row, upper, lower) =>
+  row?.[upper] ?? row?.[lower];
+
+const getDate = (value) => {
+  if (!value) return "";
+  const text = String(value);
+  return /^\d{4}-\d{2}-\d{2}/.test(text)
+    ? text.substring(0, 10)
+    : "";
+};
+
+// MENU ITEM IMAGES
+const getMenuImage = (item, index) => {
+  const name = String(
+    item.ITEM_NAME ?? item.itemName ?? ""
+  ).toLowerCase();
+
+  if (name.includes("burger") || name.includes("zinger")) {
+    return "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600";
+  }
+
+  if (name.includes("fries")) {
+    return "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=600";
+  }
+
+  if (
+    name.includes("chicken") ||
+    name.includes("broast") ||
+    name.includes("drumstick")
+  ) {
+    return "https://images.unsplash.com/photo-1562967914-608f82629710?w=600";
+  }
+
+  if (name.includes("pizza")) {
+    return "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600";
+  }
+
+  if (name.includes("sandwich") || name.includes("wrap")) {
+    return "https://images.unsplash.com/photo-1553909489-cd47e0ef937f?w=600";
+  }
+
+  if (
+    name.includes("drink") ||
+    name.includes("cola") ||
+    name.includes("pepsi") ||
+    name.includes("juice")
+  ) {
+    return "https://images.unsplash.com/photo-1544145945-f90425340c7e?w=600";
+  }
+
+  if (name.includes("ice cream") || name.includes("dessert")) {
+    return "https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=600";
+  }
+
+  if (name.includes("nugget")) {
+    return "https://images.unsplash.com/photo-1562967914-608f82629710?w=600";
+  }
+
+  if (name.includes("rice") || name.includes("biryani")) {
+    return "https://images.unsplash.com/photo-1512058564366-18510be2db19?w=600";
+  }
+
+  if (name.includes("cake")) {
+    return "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600";
+  }
+
+  if (name.includes("coffee") || name.includes("tea")) {
+    return "https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=600";
+  }
+
+  const fallbackImages = [
+    "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600",
+    "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=600",
+    "https://images.unsplash.com/photo-1562967914-608f82629710?w=600",
+    "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600",
+    "https://images.unsplash.com/photo-1544145945-f90425340c7e?w=600",
+    "https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=600"
+  ];
+
+  return fallbackImages[index % fallbackImages.length];
+};
 
 function App() {
   const [activePage, setActivePage] = useState("Home");
 
+  const [branches, setBranches] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [cart, setCart] = useState([]);
 
   const [loading, setLoading] = useState(false);
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
-
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(null);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
 
+  // DASHBOARD
   const [dashboard, setDashboard] = useState(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState("");
   const [recentOrders, setRecentOrders] = useState([]);
 
+  // EMPLOYEES
+  const [employees, setEmployees] = useState([]);
+  const [employeeForm, setEmployeeForm] = useState(emptyEmployee);
+  const [employeeSearch, setEmployeeSearch] = useState("");
+  const [editingEmployeeId, setEditingEmployeeId] = useState(null);
+  const [employeeLoading, setEmployeeLoading] = useState(false);
+  const [employeeSaving, setEmployeeSaving] = useState(false);
+  const [employeeError, setEmployeeError] = useState("");
+  const [employeeMessage, setEmployeeMessage] = useState("");
+
+  // CUSTOMERS
+  const [customers, setCustomers] = useState([]);
+  const [customerForm, setCustomerForm] = useState(emptyCustomer);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [editingCustomerId, setEditingCustomerId] = useState(null);
+  const [customerLoading, setCustomerLoading] = useState(false);
+  const [customerSaving, setCustomerSaving] = useState(false);
+  const [customerError, setCustomerError] = useState("");
+  const [customerMessage, setCustomerMessage] = useState("");
+
+  // INVENTORY
+  const [inventory, setInventory] = useState([]);
+  const [inventoryForm, setInventoryForm] = useState(emptyInventory);
+  const [inventorySearch, setInventorySearch] = useState("");
+  const [editingInventoryId, setEditingInventoryId] = useState(null);
+  const [inventoryLoading, setInventoryLoading] = useState(false);
+  const [inventorySaving, setInventorySaving] = useState(false);
+  const [inventoryError, setInventoryError] = useState("");
+  const [inventoryMessage, setInventoryMessage] = useState("");
+
+  // CHECKOUT
   const [customer, setCustomer] = useState({
     firstName: "",
     lastName: "",
@@ -49,46 +171,70 @@ function App() {
     paymentMethod: "Cash"
   });
 
-  // Load Menu Items
+  const todayDate = new Date().toLocaleDateString("en-CA");
+
+  // LOAD BRANCHES
+  useEffect(() => {
+    let ignore = false;
+
+    const fetchBranches = async () => {
+      try {
+        const response = await api.get("/branches");
+
+        if (!ignore) {
+          setBranches(
+            Array.isArray(response.data) ? response.data : []
+          );
+        }
+      } catch (err) {
+        console.error("Branch loading error:", err);
+      }
+    };
+
+    fetchBranches();
+
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  // LOAD MENU
   useEffect(() => {
     if (activePage !== "Menu") return;
 
-    let cancelled = false;
+    let ignore = false;
 
-    const loadMenuItems = async () => {
+    const fetchMenu = async () => {
       try {
         setLoading(true);
         setError("");
 
         const response = await api.get("/menu-items");
 
-        if (!cancelled) {
+        if (!ignore) {
           setMenuItems(
             Array.isArray(response.data) ? response.data : []
           );
         }
       } catch (err) {
-        console.error(err);
-
-        if (!cancelled) {
-          setError("Unable to load menu items. Please try again.");
+        if (!ignore) {
+          console.error(err);
+          setError("Unable to load menu items.");
         }
       } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        if (!ignore) setLoading(false);
       }
     };
 
-    loadMenuItems();
+    fetchMenu();
 
     return () => {
-      cancelled = true;
+      ignore = true;
     };
   }, [activePage]);
 
-  // Load Dashboard
-  const loadDashboard = useCallback(async () => {
+  // DASHBOARD DATA
+  const loadDashboard = async () => {
     try {
       setDashboardLoading(true);
       setDashboardError("");
@@ -96,74 +242,588 @@ function App() {
       const response = await api.get("/dashboard/summary");
       setDashboard(response.data);
 
-      try {
-        const ordersResponse = await api.get("/orders");
+      const ordersResponse = await api.get("/orders");
+      const data = ordersResponse.data;
 
-        const ordersData = ordersResponse.data;
+      const list = Array.isArray(data)
+        ? data
+        : data.content || data.data || [];
 
-        const orderList = Array.isArray(ordersData)
-          ? ordersData
-          : ordersData.content || ordersData.data || [];
-
-        setRecentOrders(orderList.slice(0, 5));
-      } catch (orderError) {
-        console.error("Recent orders could not load:", orderError);
-        setRecentOrders([]);
-      }
+      setRecentOrders(list);
     } catch (err) {
       console.error(err);
       setDashboardError("Unable to load dashboard data.");
     } finally {
       setDashboardLoading(false);
     }
-  }, []);
+  };
 
   useEffect(() => {
-    if (activePage !== "Dashboard") return;
+    if (activePage !== "Dashboard" && activePage !== "Orders" && activePage !== "Reports") {
+      return;
+    }
 
-    const timer = setTimeout(loadDashboard, 0);
+    let ignore = false;
 
-    return () => clearTimeout(timer);
-  }, [activePage, loadDashboard]);
+    const fetchDashboard = async () => {
+      try {
+        setDashboardLoading(true);
+        setDashboardError("");
 
-  // Add To Cart
+        const response = await api.get("/dashboard/summary");
+
+        if (ignore) return;
+
+        setDashboard(response.data);
+
+        const ordersResponse = await api.get("/orders");
+
+        if (ignore) return;
+
+        const data = ordersResponse.data;
+        const list = Array.isArray(data)
+          ? data
+          : data.content || data.data || [];
+
+        setRecentOrders(list);
+      } catch (err) {
+        if (!ignore) {
+          console.error(err);
+          setDashboardError("Unable to load dashboard data.");
+        }
+      } finally {
+        if (!ignore) setDashboardLoading(false);
+      }
+    };
+
+    fetchDashboard();
+
+    return () => {
+      ignore = true;
+    };
+  }, [activePage]);
+
+  // EMPLOYEE MANAGEMENT
+  const loadEmployees = async () => {
+    try {
+      setEmployeeLoading(true);
+      setEmployeeError("");
+
+      const response = await api.get("/employees");
+
+      setEmployees(
+        Array.isArray(response.data) ? response.data : []
+      );
+    } catch (err) {
+      console.error(err);
+      setEmployeeError("Unable to load employees.");
+    } finally {
+      setEmployeeLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activePage !== "Employees") return;
+
+    let ignore = false;
+
+    const fetchEmployees = async () => {
+      try {
+        setEmployeeLoading(true);
+
+        const response = await api.get("/employees");
+
+        if (!ignore) {
+          setEmployees(
+            Array.isArray(response.data) ? response.data : []
+          );
+          setEmployeeError("");
+        }
+      } catch (err) {
+        if (!ignore) {
+          console.error(err);
+          setEmployeeError("Unable to load employees.");
+        }
+      } finally {
+        if (!ignore) setEmployeeLoading(false);
+      }
+    };
+
+    fetchEmployees();
+
+    return () => {
+      ignore = true;
+    };
+  }, [activePage]);
+
+  const handleEmployeeChange = (e) => {
+    const { name, value } = e.target;
+
+    setEmployeeForm((previous) => ({
+      ...previous,
+      [name]: value
+    }));
+  };
+
+  const resetEmployeeForm = () => {
+    setEmployeeForm(emptyEmployee);
+    setEditingEmployeeId(null);
+  };
+
+  const saveEmployee = async (e) => {
+    e.preventDefault();
+
+    try {
+      setEmployeeSaving(true);
+      setEmployeeError("");
+      setEmployeeMessage("");
+
+      const data = {
+        branchId: Number(employeeForm.branchId),
+        employeeName: employeeForm.employeeName.trim(),
+        phone: employeeForm.phone.trim(),
+        email: employeeForm.email.trim(),
+        designation: employeeForm.designation,
+        salary: Number(employeeForm.salary),
+        hireDate: employeeForm.hireDate
+      };
+
+      if (editingEmployeeId !== null) {
+        await api.put(`/employees/${editingEmployeeId}`, data);
+        setEmployeeMessage("Employee updated successfully!");
+      } else {
+        await api.post("/employees", data);
+        setEmployeeMessage("Employee added successfully!");
+      }
+
+      resetEmployeeForm();
+      await loadEmployees();
+    } catch (err) {
+      console.error(err);
+      setEmployeeError(
+        err.response?.data?.message || "Unable to save employee."
+      );
+    } finally {
+      setEmployeeSaving(false);
+    }
+  };
+
+  const editEmployee = (item) => {
+    const id = getId(item, "EMPLOYEE_ID", "employeeId");
+
+    setEditingEmployeeId(id);
+
+    setEmployeeForm({
+      branchId: String(getId(item, "BRANCH_ID", "branchId") ?? ""),
+      employeeName: getId(item, "EMPLOYEE_NAME", "employeeName") ?? "",
+      phone: getId(item, "PHONE", "phone") ?? "",
+      email: getId(item, "EMAIL", "email") ?? "",
+      designation: getId(item, "DESIGNATION", "designation") ?? "",
+      salary: String(getId(item, "SALARY", "salary") ?? ""),
+      hireDate: getDate(getId(item, "HIRE_DATE", "hireDate"))
+    });
+
+    setEmployeeError("");
+    setEmployeeMessage("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const deleteEmployee = async (id) => {
+    if (!window.confirm("Delete this employee?")) return;
+
+    try {
+      await api.delete(`/employees/${id}`);
+      setEmployeeMessage("Employee deleted successfully!");
+
+      if (editingEmployeeId === id) resetEmployeeForm();
+
+      await loadEmployees();
+    } catch (err) {
+      console.error(err);
+      setEmployeeError(
+        "Unable to delete employee. Employee may be linked to other records."
+      );
+    }
+  };
+
+  const filteredEmployees = employees.filter((item) => {
+    const search = employeeSearch.toLowerCase();
+
+    return [
+      getId(item, "EMPLOYEE_ID", "employeeId"),
+      getId(item, "EMPLOYEE_NAME", "employeeName"),
+      getId(item, "EMAIL", "email"),
+      getId(item, "DESIGNATION", "designation"),
+      getId(item, "BRANCH_ID", "branchId")
+    ].some((value) =>
+      String(value ?? "").toLowerCase().includes(search)
+    );
+  });
+
+  // CUSTOMER MANAGEMENT
+  const loadCustomers = async () => {
+    try {
+      setCustomerLoading(true);
+      setCustomerError("");
+
+      const response = await api.get("/customers");
+
+      setCustomers(
+        Array.isArray(response.data) ? response.data : []
+      );
+    } catch (err) {
+      console.error(err);
+      setCustomerError("Unable to load customers.");
+    } finally {
+      setCustomerLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activePage !== "Customers") return;
+
+    let ignore = false;
+
+    const fetchCustomers = async () => {
+      try {
+        setCustomerLoading(true);
+
+        const response = await api.get("/customers");
+
+        if (!ignore) {
+          setCustomers(
+            Array.isArray(response.data) ? response.data : []
+          );
+          setCustomerError("");
+        }
+      } catch (err) {
+        if (!ignore) {
+          console.error(err);
+          setCustomerError("Unable to load customers.");
+        }
+      } finally {
+        if (!ignore) setCustomerLoading(false);
+      }
+    };
+
+    fetchCustomers();
+
+    return () => {
+      ignore = true;
+    };
+  }, [activePage]);
+
+  const handleCustomerFormChange = (e) => {
+    const { name, value } = e.target;
+
+    setCustomerForm((previous) => ({
+      ...previous,
+      [name]: value
+    }));
+  };
+
+  const resetCustomerForm = () => {
+    setCustomerForm(emptyCustomer);
+    setEditingCustomerId(null);
+  };
+
+  const saveCustomer = async (e) => {
+    e.preventDefault();
+
+    try {
+      setCustomerSaving(true);
+      setCustomerError("");
+      setCustomerMessage("");
+
+      const data = {
+        firstName: customerForm.firstName.trim(),
+        lastName: customerForm.lastName.trim(),
+        phone: customerForm.phone.trim(),
+        email: customerForm.email.trim(),
+        gender: customerForm.gender
+      };
+
+      if (editingCustomerId !== null) {
+        await api.put(`/customers/${editingCustomerId}`, data);
+        setCustomerMessage("Customer updated successfully!");
+      } else {
+        await api.post("/customers", data);
+        setCustomerMessage("Customer added successfully!");
+      }
+
+      resetCustomerForm();
+      await loadCustomers();
+    } catch (err) {
+      console.error(err);
+      setCustomerError(
+        err.response?.data?.message || "Unable to save customer."
+      );
+    } finally {
+      setCustomerSaving(false);
+    }
+  };
+
+  const editCustomer = (item) => {
+    setEditingCustomerId(
+      getId(item, "CUSTOMER_ID", "customerId")
+    );
+
+    setCustomerForm({
+      firstName: getId(item, "FIRST_NAME", "firstName") ?? "",
+      lastName: getId(item, "LAST_NAME", "lastName") ?? "",
+      phone: getId(item, "PHONE", "phone") ?? "",
+      email: getId(item, "EMAIL", "email") ?? "",
+      gender: getId(item, "GENDER", "gender") ?? "Male"
+    });
+
+    setCustomerError("");
+    setCustomerMessage("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const deleteCustomer = async (id) => {
+    if (!window.confirm("Delete this customer?")) return;
+
+    try {
+      await api.delete(`/customers/${id}`);
+      setCustomerMessage("Customer deleted successfully!");
+
+      if (editingCustomerId === id) resetCustomerForm();
+
+      await loadCustomers();
+    } catch (err) {
+      console.error(err);
+      setCustomerError(
+        "Unable to delete customer. This customer may be linked to existing orders."
+      );
+    }
+  };
+
+  const filteredCustomers = customers.filter((item) => {
+    const search = customerSearch.toLowerCase();
+
+    return [
+      getId(item, "CUSTOMER_ID", "customerId"),
+      getId(item, "FIRST_NAME", "firstName"),
+      getId(item, "LAST_NAME", "lastName"),
+      getId(item, "PHONE", "phone"),
+      getId(item, "EMAIL", "email")
+    ].some((value) =>
+      String(value ?? "").toLowerCase().includes(search)
+    );
+  });
+
+  // INVENTORY MANAGEMENT
+  const loadInventory = async () => {
+    try {
+      setInventoryLoading(true);
+      setInventoryError("");
+
+      const response = await api.get("/inventory");
+
+      setInventory(
+        Array.isArray(response.data) ? response.data : []
+      );
+    } catch (err) {
+      console.error(err);
+      setInventoryError("Unable to load inventory.");
+    } finally {
+      setInventoryLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activePage !== "Inventory") return;
+
+    let ignore = false;
+
+    const fetchInventoryData = async () => {
+      try {
+        setInventoryLoading(true);
+
+        const [inventoryResponse, branchResponse] = await Promise.all([
+          api.get("/inventory"),
+          api.get("/branches")
+        ]);
+
+        if (!ignore) {
+          setInventory(
+            Array.isArray(inventoryResponse.data)
+              ? inventoryResponse.data
+              : []
+          );
+
+          setBranches(
+            Array.isArray(branchResponse.data)
+              ? branchResponse.data
+              : []
+          );
+
+          setInventoryError("");
+        }
+      } catch (err) {
+        if (!ignore) {
+          console.error(err);
+          setInventoryError("Unable to load inventory.");
+        }
+      } finally {
+        if (!ignore) setInventoryLoading(false);
+      }
+    };
+
+    fetchInventoryData();
+
+    return () => {
+      ignore = true;
+    };
+  }, [activePage]);
+
+  const handleInventoryChange = (e) => {
+    const { name, value } = e.target;
+
+    setInventoryForm((previous) => ({
+      ...previous,
+      [name]: value
+    }));
+  };
+
+  const resetInventoryForm = () => {
+    setInventoryForm(emptyInventory);
+    setEditingInventoryId(null);
+  };
+
+  const saveInventory = async (e) => {
+    e.preventDefault();
+
+    try {
+      setInventorySaving(true);
+      setInventoryError("");
+      setInventoryMessage("");
+
+      const data = {
+        branchId: Number(inventoryForm.branchId),
+        ingredientName: inventoryForm.ingredientName.trim(),
+        quantity: Number(inventoryForm.quantity),
+        unit: inventoryForm.unit.trim(),
+        reorderLevel: Number(inventoryForm.reorderLevel)
+      };
+
+      if (editingInventoryId !== null) {
+        await api.put(`/inventory/${editingInventoryId}`, data);
+        setInventoryMessage("Inventory updated successfully!");
+      } else {
+        await api.post("/inventory", data);
+        setInventoryMessage("Inventory added successfully!");
+      }
+
+      resetInventoryForm();
+      await loadInventory();
+    } catch (err) {
+      console.error(err);
+      setInventoryError(
+        err.response?.data?.message ||
+        "Unable to save inventory. Check the entered information."
+      );
+    } finally {
+      setInventorySaving(false);
+    }
+  };
+
+  const editInventory = (item) => {
+    const id = getId(item, "INVENTORY_ID", "inventoryId");
+
+    setEditingInventoryId(id);
+
+    setInventoryForm({
+      branchId: String(getId(item, "BRANCH_ID", "branchId") ?? ""),
+      ingredientName: getId(item, "INGREDIENT_NAME", "ingredientName") ?? "",
+      quantity: String(getId(item, "QUANTITY", "quantity") ?? ""),
+      unit: getId(item, "UNIT", "unit") ?? "",
+      reorderLevel: String(getId(item, "REORDER_LEVEL", "reorderLevel") ?? "")
+    });
+
+    setInventoryError("");
+    setInventoryMessage("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const deleteInventory = async (id) => {
+    if (!window.confirm("Delete this inventory record?")) return;
+
+    try {
+      await api.delete(`/inventory/${id}`);
+      setInventoryMessage("Inventory deleted successfully!");
+
+      if (editingInventoryId === id) resetInventoryForm();
+
+      await loadInventory();
+    } catch (err) {
+      console.error(err);
+      setInventoryError("Unable to delete inventory record.");
+    }
+  };
+
+  const filteredInventory = inventory.filter((item) => {
+    const search = inventorySearch.toLowerCase();
+
+    return [
+      getId(item, "INVENTORY_ID", "inventoryId"),
+      getId(item, "INGREDIENT_NAME", "ingredientName"),
+      getId(item, "UNIT", "unit"),
+      getId(item, "BRANCH_ID", "branchId")
+    ].some((value) =>
+      String(value ?? "").toLowerCase().includes(search)
+    );
+  });
+
+  const lowStockCount = inventory.filter((item) => {
+    const quantity = Number(
+      getId(item, "QUANTITY", "quantity") ?? 0
+    );
+
+    const reorder = Number(
+      getId(item, "REORDER_LEVEL", "reorderLevel") ?? 0
+    );
+
+    return quantity <= reorder;
+  }).length;
+
+  // CART
   const addToCart = (item) => {
-    setCart((previousCart) => {
-      const existing = previousCart.find(
-        (cartItem) => cartItem.ITEM_ID === item.ITEM_ID
+    setCart((previous) => {
+      const id = getId(item, "ITEM_ID", "itemId");
+
+      const existing = previous.find(
+        (row) => getId(row, "ITEM_ID", "itemId") === id
       );
 
       if (existing) {
-        return previousCart.map((cartItem) =>
-          cartItem.ITEM_ID === item.ITEM_ID
-            ? { ...cartItem, quantity: cartItem.quantity + 1 }
-            : cartItem
+        return previous.map((row) =>
+          getId(row, "ITEM_ID", "itemId") === id
+            ? { ...row, quantity: row.quantity + 1 }
+            : row
         );
       }
 
-      return [...previousCart, { ...item, quantity: 1 }];
+      return [...previous, { ...item, quantity: 1 }];
     });
-
-    alert(item.ITEM_NAME + " added to cart!");
   };
 
-  // Increase Quantity
   const increaseQuantity = (id) => {
-    setCart((previousCart) =>
-      previousCart.map((item) =>
-        item.ITEM_ID === id
+    setCart((previous) =>
+      previous.map((item) =>
+        getId(item, "ITEM_ID", "itemId") === id
           ? { ...item, quantity: item.quantity + 1 }
           : item
       )
     );
   };
 
-  // Decrease Quantity
   const decreaseQuantity = (id) => {
-    setCart((previousCart) =>
-      previousCart
+    setCart((previous) =>
+      previous
         .map((item) =>
-          item.ITEM_ID === id
+          getId(item, "ITEM_ID", "itemId") === id
             ? { ...item, quantity: item.quantity - 1 }
             : item
         )
@@ -171,23 +831,23 @@ function App() {
     );
   };
 
-  // Remove Item
   const removeItem = (id) => {
-    setCart((previousCart) =>
-      previousCart.filter((item) => item.ITEM_ID !== id)
+    setCart((previous) =>
+      previous.filter(
+        (item) => getId(item, "ITEM_ID", "itemId") !== id
+      )
     );
   };
 
-  // Total Amount
   const totalAmount = cart.reduce(
     (total, item) =>
-      total + Number(item.PRICE) * item.quantity,
+      total + Number(getId(item, "PRICE", "price") ?? 0) * item.quantity,
     0
   );
 
-  // Customer Form
-  const handleCustomerChange = (event) => {
-    const { name, value } = event.target;
+  // CHECKOUT
+  const handleCheckoutChange = (e) => {
+    const { name, value } = e.target;
 
     setCustomer((previous) => ({
       ...previous,
@@ -195,9 +855,8 @@ function App() {
     }));
   };
 
-  // Place Order
-  const placeOrder = async (event) => {
-    event.preventDefault();
+  const placeOrder = async (e) => {
+    e.preventDefault();
 
     if (cart.length === 0) {
       alert("Your cart is empty!");
@@ -211,7 +870,7 @@ function App() {
       const orderData = {
         ...customer,
         items: cart.map((item) => ({
-          itemId: item.ITEM_ID,
+          itemId: getId(item, "ITEM_ID", "itemId"),
           quantity: item.quantity
         }))
       };
@@ -233,7 +892,6 @@ function App() {
       });
     } catch (err) {
       console.error(err);
-
       setError(
         err.response?.data?.message ||
         "Order could not be placed. Please try again."
@@ -243,77 +901,93 @@ function App() {
     }
   };
 
-  // Dashboard Cards
+  // NAVIGATION
+  const navigate = (page) => {
+    setSuccess(null);
+    setError("");
+    setActivePage(page);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // DASHBOARD CARDS
   const dashboardCards = dashboard
     ? [
         {
           title: "Total Menu Items",
-          value: dashboard.totalMenuItems,
-          icon: "🍗"
+          value: dashboard.totalMenuItems ?? 0,
+          icon: "🍗",
+          page: "Menu"
         },
         {
           title: "Total Customers",
-          value: dashboard.totalCustomers,
-          icon: "👥"
+          value: dashboard.totalCustomers ?? 0,
+          icon: "👥",
+          page: "Customers"
         },
         {
           title: "Total Branches",
-          value: dashboard.totalBranches,
-          icon: "🏢"
+          value: dashboard.totalBranches ?? 0,
+          icon: "🏢",
+          page: "Branches"
         },
         {
           title: "Total Orders",
-          value: dashboard.totalOrders,
-          icon: "🛒"
+          value: dashboard.totalOrders ?? 0,
+          icon: "🛒",
+          page: "Orders"
         },
         {
           title: "Total Revenue",
-value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: "💰"
+          value: "Rs. " + Number(dashboard.totalRevenue ?? 0).toLocaleString(),
+          icon: "💰",
+          page: "Reports"
         },
         {
           title: "Total Employees",
-          value: dashboard.totalEmployees,
-          icon: "👨‍💼"
+          value: dashboard.totalEmployees ?? 0,
+          icon: "👨‍💼",
+          page: "Employees"
         },
         {
           title: "Low Stock Items",
-          value: dashboard.lowStockItems,
-          icon: "📦"
+          value: dashboard.lowStockItems ?? lowStockCount,
+          icon: "📦",
+          page: "Inventory"
         }
       ]
     : [];
 
   return (
     <div>
-
       {/* NAVBAR */}
       <header className="navbar">
         <div className="logo">KFC</div>
 
         <nav>
-          {["Home", "Dashboard", "Menu", "About", "Contact"].map((page) => (
+          {[
+            "Home",
+            "Dashboard",
+            "Menu",
+            "Employees",
+            "Customers",
+            "Inventory",
+            "Orders",
+            "Branches",
+            "Reports",
+            "About",
+            "Contact"
+          ].map((page) => (
             <button
               key={page}
               className={activePage === page ? "active" : ""}
-              onClick={() => {
-                setSuccess(null);
-                setError("");
-                setActivePage(page);
-              }}
+              onClick={() => navigate(page)}
             >
               {page}
             </button>
           ))}
         </nav>
 
-        <button
-          className="cart"
-          onClick={() => {
-            setSuccess(null);
-            setError("");
-            setActivePage("Cart");
-          }}
-        >
+        <button className="cart" onClick={() => navigate("Cart")}>
           🛒 Cart (
           {cart.reduce((sum, item) => sum + item.quantity, 0)}
           )
@@ -327,10 +1001,9 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
             <div>
               <h1>IT'S FINGER LICKIN' GOOD!</h1>
               <p>Welcome to KFC Restaurant Management System</p>
-
               <button
                 className="main-btn"
-                onClick={() => setActivePage("Menu")}
+                onClick={() => navigate("Menu")}
               >
                 Explore Our Menu
               </button>
@@ -378,11 +1051,7 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
             </button>
           </div>
 
-          {dashboardLoading && (
-            <p className="dashboard-message">
-              Loading dashboard data...
-            </p>
-          )}
+          {dashboardLoading && <p>Loading dashboard...</p>}
 
           {dashboardError && (
             <p className="dashboard-error">{dashboardError}</p>
@@ -392,12 +1061,24 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
             <>
               <div className="dashboard-grid">
                 {dashboardCards.map((card) => (
-                  <div className="dashboard-card" key={card.title}>
+                  <div
+                    className="dashboard-card clickable-card"
+                    key={card.title}
+                    onClick={() => navigate(card.page)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        navigate(card.page);
+                      }
+                    }}
+                  >
                     <div className="dashboard-icon">{card.icon}</div>
 
                     <div>
                       <p>{card.title}</p>
-                      <h2>{card.value ?? 0}</h2>
+                      <h2>{card.value}</h2>
                     </div>
                   </div>
                 ))}
@@ -421,49 +1102,19 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
                       </thead>
 
                       <tbody>
-                        {recentOrders.map((order, index) => (
-                          <tr
-                            key={
-                              order.ORDER_ID ??
-                              order.orderId ??
-                              index
-                            }
-                          >
+                        {recentOrders.slice(0, 5).map((order, index) => (
+                          <tr key={getId(order, "ORDER_ID", "orderId") ?? index}>
+                            <td>{getId(order, "ORDER_ID", "orderId") ?? "-"}</td>
+                            <td>{getId(order, "CUSTOMER_ID", "customerId") ?? "-"}</td>
+                            <td>{getDate(getId(order, "ORDER_DATE", "orderDate")) || "-"}</td>
+                            <td>{getId(order, "ORDER_TYPE", "orderType") ?? "-"}</td>
                             <td>
-                              {order.ORDER_ID ?? order.orderId ?? "-"}
-                            </td>
-
-                            <td>
-                              {order.CUSTOMER_ID ?? order.customerId ?? "-"}
-                            </td>
-
-                            <td>
-                              {order.ORDER_DATE
-                                ? String(order.ORDER_DATE).substring(0, 10)
-                                : order.orderDate
-                                  ? String(order.orderDate).substring(0, 10)
-                                  : "-"}
-                            </td>
-
-                            <td>
-                              {order.ORDER_TYPE ?? order.orderType ?? "-"}
-                            </td>
-
-                            <td>
-                              Rs.{" "}
-                              {Number(
-                                order.TOTAL_AMOUNT ??
-                                order.totalAmount ??
-                                0
+                              Rs. {Number(
+                                getId(order, "TOTAL_AMOUNT", "totalAmount") ?? 0
                               ).toLocaleString()}
                             </td>
-
                             <td>
-                              <span className="status-badge">
-                                {order.ORDER_STATUS ??
-                                  order.orderStatus ??
-                                  "-"}
-                              </span>
+                              {getId(order, "ORDER_STATUS", "orderStatus") ?? "-"}
                             </td>
                           </tr>
                         ))}
@@ -472,8 +1123,7 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
                   </div>
                 ) : (
                   <p className="dashboard-message">
-                    Recent orders are not available from the orders API.
-                    Dashboard statistics are working independently.
+                    No recent orders available.
                   </p>
                 )}
               </div>
@@ -489,37 +1139,56 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
 
           {loading && <p>Loading menu items...</p>}
 
-          {error && <p className="dashboard-error">{error}</p>}
+          {error && (
+            <p className="dashboard-error">{error}</p>
+          )}
 
-          {!loading && !error && menuItems.length === 0 && (
+          {!loading && menuItems.length === 0 && (
             <p>No menu items available.</p>
           )}
 
           <div className="menu-grid">
-            {menuItems.map((item) => (
-              <div className="menu-card" key={item.ITEM_ID}>
+            {menuItems.map((item, index) => (
+              <div
+                className="menu-card"
+                key={getId(item, "ITEM_ID", "itemId")}
+              >
                 <div className="food-icon">
                   <img
-                    src="https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?w=600"
-                    alt={item.ITEM_NAME}
-                    onError={(event) => {
-                      event.currentTarget.style.display = "none";
+                    src={getMenuImage(item, index)}
+                    alt={getId(item, "ITEM_NAME", "itemName") ?? "Food item"}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src =
+                        "https://images.unsplash.com/photo-1562967914-608f82629710?w=600";
                     }}
                   />
                 </div>
 
-                <h3>{item.ITEM_NAME}</h3>
-                <p>{item.DESCRIPTION}</p>
+                <h3>
+                  {getId(item, "ITEM_NAME", "itemName")}
+                </h3>
+
+                <p>
+                  {getId(item, "DESCRIPTION", "description")}
+                </p>
 
                 <h4>
-                  Rs. {Number(item.PRICE).toLocaleString()}
+                  Rs. {Number(
+                    getId(item, "PRICE", "price") ?? 0
+                  ).toLocaleString()}
                 </h4>
 
-                <p>{item.AVAILABILITY}</p>
+                <p>
+                  {getId(item, "AVAILABILITY", "availability")}
+                </p>
 
                 <button
                   disabled={
-                    String(item.AVAILABILITY).toUpperCase() !== "AVAILABLE"
+                    String(
+                      getId(item, "AVAILABILITY", "availability")
+                    ).toUpperCase() !== "AVAILABLE"
                   }
                   onClick={() => addToCart(item)}
                 >
@@ -531,7 +1200,796 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
         </section>
       )}
 
-      {/* CART */}
+      {/* EMPLOYEES */}
+      {activePage === "Employees" && (
+        <section className="employee-section">
+          <div className="employee-heading">
+            <h1>Employee Management</h1>
+            <p>Manage KFC restaurant employees.</p>
+          </div>
+
+          {employeeMessage && (
+            <p className="employee-message">{employeeMessage}</p>
+          )}
+
+          {employeeError && (
+            <p className="employee-message employee-error">
+              {employeeError}
+            </p>
+          )}
+
+          <div className="employee-form-card">
+            <h2>
+              {editingEmployeeId !== null
+                ? "Update Employee"
+                : "Add New Employee"}
+            </h2>
+
+            <form className="employee-form" onSubmit={saveEmployee}>
+              <select
+                name="branchId"
+                value={employeeForm.branchId}
+                onChange={handleEmployeeChange}
+                required
+              >
+                <option value="">Select Branch</option>
+
+                {branches.map((branch) => (
+                  <option
+                    key={getId(branch, "BRANCH_ID", "branchId")}
+                    value={getId(branch, "BRANCH_ID", "branchId")}
+                  >
+                    {getId(branch, "BRANCH_NAME", "branchName")}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                name="employeeName"
+                placeholder="Employee Name"
+                value={employeeForm.employeeName}
+                onChange={handleEmployeeChange}
+                required
+              />
+
+              <input
+                name="phone"
+                placeholder="Phone Number"
+                value={employeeForm.phone}
+                onChange={handleEmployeeChange}
+              />
+
+              <input
+                type="email"
+                name="email"
+                placeholder="Email Address"
+                value={employeeForm.email}
+                onChange={handleEmployeeChange}
+              />
+
+              <select
+                name="designation"
+                value={employeeForm.designation}
+                onChange={handleEmployeeChange}
+                required
+              >
+                <option value="">Select Designation</option>
+                <option value="Manager">Manager</option>
+                <option value="Counter Staff">Counter Staff</option>
+                <option value="Cashier">Cashier</option>
+                <option value="Kitchen Staff">Kitchen Staff</option>
+                <option value="Waiter">Waiter</option>
+                <option value="Cleaning Staff">Cleaning Staff</option>
+              </select>
+
+              <input
+                type="number"
+                name="salary"
+                placeholder="Monthly Salary"
+                min="0"
+                value={employeeForm.salary}
+                onChange={handleEmployeeChange}
+                required
+              />
+
+              <input
+                type="date"
+                name="hireDate"
+                value={employeeForm.hireDate}
+                onChange={handleEmployeeChange}
+                max={todayDate}
+                required
+              />
+
+              <div className="employee-form-actions">
+                <button type="submit" disabled={employeeSaving}>
+                  {employeeSaving
+                    ? "Saving..."
+                    : editingEmployeeId !== null
+                      ? "Update Employee"
+                      : "Add Employee"}
+                </button>
+
+                {editingEmployeeId !== null && (
+                  <button
+                    type="button"
+                    className="cancel-btn"
+                    onClick={resetEmployeeForm}
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+
+          <div className="employee-list-card">
+            <h2>All Employees</h2>
+
+            <input
+              className="employee-search"
+              placeholder="Search employee..."
+              value={employeeSearch}
+              onChange={(e) => setEmployeeSearch(e.target.value)}
+            />
+
+            <button
+              className="refresh-btn"
+              onClick={loadEmployees}
+              disabled={employeeLoading}
+            >
+              ↻ Refresh Employees
+            </button>
+
+            {employeeLoading ? (
+              <p>Loading employees...</p>
+            ) : (
+              <div className="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Name</th>
+                      <th>Branch ID</th>
+                      <th>Phone</th>
+                      <th>Email</th>
+                      <th>Designation</th>
+                      <th>Salary</th>
+                      <th>Hire Date</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filteredEmployees.map((item) => {
+                      const id = getId(item, "EMPLOYEE_ID", "employeeId");
+
+                      return (
+                        <tr key={id}>
+                          <td>{id}</td>
+                          <td>{getId(item, "EMPLOYEE_NAME", "employeeName")}</td>
+                          <td>{getId(item, "BRANCH_ID", "branchId")}</td>
+                          <td>{getId(item, "PHONE", "phone")}</td>
+                          <td>{getId(item, "EMAIL", "email")}</td>
+                          <td>{getId(item, "DESIGNATION", "designation")}</td>
+                          <td>
+                            Rs. {Number(
+                              getId(item, "SALARY", "salary") ?? 0
+                            ).toLocaleString()}
+                          </td>
+                          <td>
+                            {getDate(
+                              getId(item, "HIRE_DATE", "hireDate")
+                            ) || "-"}
+                          </td>
+                          <td>
+                            <div className="employee-actions">
+                              <button onClick={() => editEmployee(item)}>
+                                Edit
+                              </button>
+
+                              <button
+                                className="delete-btn"
+                                onClick={() => deleteEmployee(id)}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <p>Total Employees: {employees.length}</p>
+          </div>
+        </section>
+      )}
+
+      {/* CUSTOMERS */}
+      {activePage === "Customers" && (
+        <section className="employee-section">
+          <div className="employee-heading">
+            <h1>Customer Management</h1>
+            <p>Manage KFC customers.</p>
+          </div>
+
+          {customerMessage && (
+            <p className="employee-message">{customerMessage}</p>
+          )}
+
+          {customerError && (
+            <p className="employee-message employee-error">
+              {customerError}
+            </p>
+          )}
+
+          <div className="employee-form-card">
+            <h2>
+              {editingCustomerId !== null
+                ? "Update Customer"
+                : "Add New Customer"}
+            </h2>
+
+            <form className="employee-form" onSubmit={saveCustomer}>
+              <input
+                name="firstName"
+                placeholder="First Name"
+                value={customerForm.firstName}
+                onChange={handleCustomerFormChange}
+                required
+              />
+
+              <input
+                name="lastName"
+                placeholder="Last Name"
+                value={customerForm.lastName}
+                onChange={handleCustomerFormChange}
+                required
+              />
+
+              <input
+                name="phone"
+                placeholder="Phone Number"
+                value={customerForm.phone}
+                onChange={handleCustomerFormChange}
+              />
+
+              <input
+                type="email"
+                name="email"
+                placeholder="Email Address"
+                value={customerForm.email}
+                onChange={handleCustomerFormChange}
+              />
+
+              <select
+                name="gender"
+                value={customerForm.gender}
+                onChange={handleCustomerFormChange}
+              >
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+
+              <div className="employee-form-actions">
+                <button type="submit" disabled={customerSaving}>
+                  {customerSaving
+                    ? "Saving..."
+                    : editingCustomerId !== null
+                      ? "Update Customer"
+                      : "Add Customer"}
+                </button>
+
+                {editingCustomerId !== null && (
+                  <button
+                    type="button"
+                    className="cancel-btn"
+                    onClick={resetCustomerForm}
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+
+          <div className="employee-list-card">
+            <h2>All Customers</h2>
+
+            <input
+              className="employee-search"
+              placeholder="Search customer..."
+              value={customerSearch}
+              onChange={(e) => setCustomerSearch(e.target.value)}
+            />
+
+            <button
+              className="refresh-btn"
+              onClick={loadCustomers}
+              disabled={customerLoading}
+            >
+              ↻ Refresh Customers
+            </button>
+
+            {customerLoading ? (
+              <p>Loading customers...</p>
+            ) : (
+              <div className="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>First Name</th>
+                      <th>Last Name</th>
+                      <th>Phone</th>
+                      <th>Email</th>
+                      <th>Gender</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filteredCustomers.map((item) => {
+                      const id = getId(item, "CUSTOMER_ID", "customerId");
+
+                      return (
+                        <tr key={id}>
+                          <td>{id}</td>
+                          <td>{getId(item, "FIRST_NAME", "firstName")}</td>
+                          <td>{getId(item, "LAST_NAME", "lastName")}</td>
+                          <td>{getId(item, "PHONE", "phone")}</td>
+                          <td>{getId(item, "EMAIL", "email")}</td>
+                          <td>{getId(item, "GENDER", "gender")}</td>
+                          <td>
+                            <div className="employee-actions">
+                              <button onClick={() => editCustomer(item)}>
+                                Edit
+                              </button>
+
+                              <button
+                                className="delete-btn"
+                                onClick={() => deleteCustomer(id)}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <p>Total Customers: {customers.length}</p>
+          </div>
+        </section>
+      )}
+
+      {/* INVENTORY */}
+      {activePage === "Inventory" && (
+        <section className="employee-section">
+          <div className="employee-heading">
+            <h1>Inventory Management</h1>
+            <p>Manage branch-wise ingredients and stock.</p>
+          </div>
+
+          <div className="dashboard-grid">
+            <div className="dashboard-card">
+              <div className="dashboard-icon">📦</div>
+              <div>
+                <p>Total Inventory Records</p>
+                <h2>{inventory.length}</h2>
+              </div>
+            </div>
+
+            <div className="dashboard-card">
+              <div className="dashboard-icon">⚠️</div>
+              <div>
+                <p>Low Stock Items</p>
+                <h2>{lowStockCount}</h2>
+              </div>
+            </div>
+          </div>
+
+          {inventoryMessage && (
+            <p className="employee-message">{inventoryMessage}</p>
+          )}
+
+          {inventoryError && (
+            <p className="employee-message employee-error">
+              {inventoryError}
+            </p>
+          )}
+
+          <div className="employee-form-card">
+            <h2>
+              {editingInventoryId !== null
+                ? "Update Inventory"
+                : "Add Inventory"}
+            </h2>
+
+            <form className="employee-form" onSubmit={saveInventory}>
+              <select
+                name="branchId"
+                value={inventoryForm.branchId}
+                onChange={handleInventoryChange}
+                required
+              >
+                <option value="">Select Branch</option>
+
+                {branches.map((branch) => (
+                  <option
+                    key={getId(branch, "BRANCH_ID", "branchId")}
+                    value={getId(branch, "BRANCH_ID", "branchId")}
+                  >
+                    {getId(branch, "BRANCH_NAME", "branchName")}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                name="ingredientName"
+                placeholder="Ingredient Name"
+                value={inventoryForm.ingredientName}
+                onChange={handleInventoryChange}
+                required
+              />
+
+              <input
+                type="number"
+                name="quantity"
+                placeholder="Available Quantity"
+                min="0"
+                step="0.01"
+                value={inventoryForm.quantity}
+                onChange={handleInventoryChange}
+                required
+              />
+
+              <select
+                name="unit"
+                value={inventoryForm.unit}
+                onChange={handleInventoryChange}
+                required
+              >
+                <option value="">Select Unit</option>
+                <option value="kg">Kilogram (kg)</option>
+                <option value="g">Gram (g)</option>
+                <option value="litre">Litre</option>
+                <option value="ml">Millilitre (ml)</option>
+                <option value="pcs">Pieces (pcs)</option>
+                <option value="pack">Pack</option>
+              </select>
+
+              <input
+                type="number"
+                name="reorderLevel"
+                placeholder="Reorder Level"
+                min="0"
+                step="0.01"
+                value={inventoryForm.reorderLevel}
+                onChange={handleInventoryChange}
+                required
+              />
+
+              <div className="employee-form-actions">
+                <button type="submit" disabled={inventorySaving}>
+                  {inventorySaving
+                    ? "Saving..."
+                    : editingInventoryId !== null
+                      ? "Update Inventory"
+                      : "Add Inventory"}
+                </button>
+
+                {editingInventoryId !== null && (
+                  <button
+                    type="button"
+                    className="cancel-btn"
+                    onClick={resetInventoryForm}
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+
+          <div className="employee-list-card">
+            <h2>Inventory Records</h2>
+
+            <input
+              className="employee-search"
+              placeholder="Search ingredient or branch..."
+              value={inventorySearch}
+              onChange={(e) => setInventorySearch(e.target.value)}
+            />
+
+            <button
+              className="refresh-btn"
+              onClick={loadInventory}
+              disabled={inventoryLoading}
+            >
+              ↻ Refresh Inventory
+            </button>
+
+            {inventoryLoading ? (
+              <p>Loading inventory...</p>
+            ) : (
+              <div className="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Branch ID</th>
+                      <th>Ingredient</th>
+                      <th>Quantity</th>
+                      <th>Unit</th>
+                      <th>Reorder Level</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filteredInventory.map((item) => {
+                      const id = getId(item, "INVENTORY_ID", "inventoryId");
+
+                      const quantity = Number(
+                        getId(item, "QUANTITY", "quantity") ?? 0
+                      );
+
+                      const reorder = Number(
+                        getId(item, "REORDER_LEVEL", "reorderLevel") ?? 0
+                      );
+
+                      return (
+                        <tr key={id}>
+                          <td>{id}</td>
+                          <td>{getId(item, "BRANCH_ID", "branchId")}</td>
+                          <td>{getId(item, "INGREDIENT_NAME", "ingredientName")}</td>
+                          <td>{quantity}</td>
+                          <td>{getId(item, "UNIT", "unit")}</td>
+                          <td>{reorder}</td>
+                          <td>
+                            {quantity <= reorder ? "Low Stock" : "Available"}
+                          </td>
+                          <td>
+                            <div className="employee-actions">
+                              <button onClick={() => editInventory(item)}>
+                                Edit
+                              </button>
+
+                              <button
+                                className="delete-btn"
+                                onClick={() => deleteInventory(id)}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <p>Total Inventory Records: {inventory.length}</p>
+          </div>
+        </section>
+      )}
+
+      {/* ORDERS */}
+      {activePage === "Orders" && (
+        <section className="employee-section">
+          <div className="employee-heading">
+            <h1>Order Management</h1>
+            <p>View all restaurant orders.</p>
+          </div>
+
+          <div className="employee-list-card">
+            <h2>All Orders</h2>
+
+            <button
+              className="refresh-btn"
+              onClick={loadDashboard}
+              disabled={dashboardLoading}
+            >
+              ↻ Refresh Orders
+            </button>
+
+            {dashboardLoading ? (
+              <p>Loading orders...</p>
+            ) : recentOrders.length === 0 ? (
+              <p>No orders available.</p>
+            ) : (
+              <div className="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Order ID</th>
+                      <th>Customer ID</th>
+                      <th>Branch ID</th>
+                      <th>Employee ID</th>
+                      <th>Order Date</th>
+                      <th>Order Type</th>
+                      <th>Amount</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {recentOrders.map((order, index) => (
+                      <tr key={getId(order, "ORDER_ID", "orderId") ?? index}>
+                        <td>{getId(order, "ORDER_ID", "orderId") ?? "-"}</td>
+                        <td>{getId(order, "CUSTOMER_ID", "customerId") ?? "-"}</td>
+                        <td>{getId(order, "BRANCH_ID", "branchId") ?? "-"}</td>
+                        <td>{getId(order, "EMPLOYEE_ID", "employeeId") ?? "-"}</td>
+                        <td>{getDate(getId(order, "ORDER_DATE", "orderDate")) || "-"}</td>
+                        <td>{getId(order, "ORDER_TYPE", "orderType") ?? "-"}</td>
+                        <td>
+                          Rs. {Number(
+                            getId(order, "TOTAL_AMOUNT", "totalAmount") ?? 0
+                          ).toLocaleString()}
+                        </td>
+                        <td>{getId(order, "ORDER_STATUS", "orderStatus") ?? "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <p>Total Orders: {recentOrders.length}</p>
+          </div>
+        </section>
+      )}
+
+      {/* BRANCHES */}
+      {activePage === "Branches" && (
+        <section className="employee-section">
+          <div className="employee-heading">
+            <h1>Branch Information</h1>
+            <p>View all KFC restaurant branches.</p>
+          </div>
+
+          <div className="employee-list-card">
+            <h2>All Branches</h2>
+
+            <div className="table-container">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Branch ID</th>
+                    <th>Branch Name</th>
+                    <th>Location ID</th>
+                    <th>Phone</th>
+                    <th>Opening Date</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {branches.map((branch) => (
+                    <tr key={getId(branch, "BRANCH_ID", "branchId")}>
+                      <td>{getId(branch, "BRANCH_ID", "branchId")}</td>
+                      <td>{getId(branch, "BRANCH_NAME", "branchName")}</td>
+                      <td>{getId(branch, "LOCATION_ID", "locationId")}</td>
+                      <td>{getId(branch, "BRANCH_PHONE", "branchPhone") || "-"}</td>
+                      <td>
+                        {getDate(
+                          getId(branch, "OPENING_DATE", "openingDate")
+                        ) || "-"}
+                      </td>
+                      <td>{getId(branch, "BRANCH_STATUS", "branchStatus") || "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <p>Total Branches: {branches.length}</p>
+          </div>
+        </section>
+      )}
+
+      {/* REPORTS */}
+      {activePage === "Reports" && (
+        <section className="dashboard-section">
+          <div className="dashboard-heading">
+            <div>
+              <h1>Payment & Reports</h1>
+              <p>Restaurant business summary and revenue report.</p>
+            </div>
+
+            <button
+              className="refresh-btn"
+              onClick={loadDashboard}
+              disabled={dashboardLoading}
+            >
+              ↻ Refresh Reports
+            </button>
+          </div>
+
+          {dashboardError && (
+            <p className="dashboard-error">{dashboardError}</p>
+          )}
+
+          {dashboard && (
+            <div className="dashboard-grid">
+              <div className="dashboard-card">
+                <div className="dashboard-icon">💰</div>
+                <div>
+                  <p>Total Revenue</p>
+                  <h2>
+                    Rs. {Number(
+                      dashboard.totalRevenue ?? 0
+                    ).toLocaleString()}
+                  </h2>
+                </div>
+              </div>
+
+              <div className="dashboard-card">
+                <div className="dashboard-icon">🛒</div>
+                <div>
+                  <p>Total Orders</p>
+                  <h2>{dashboard.totalOrders ?? 0}</h2>
+                </div>
+              </div>
+
+              <div className="dashboard-card">
+                <div className="dashboard-icon">👥</div>
+                <div>
+                  <p>Total Customers</p>
+                  <h2>{dashboard.totalCustomers ?? 0}</h2>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="recent-orders">
+            <h2>Order Revenue Summary</h2>
+
+            <div className="table-container">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Order ID</th>
+                    <th>Order Date</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {recentOrders.map((order, index) => (
+                    <tr key={getId(order, "ORDER_ID", "orderId") ?? index}>
+                      <td>{getId(order, "ORDER_ID", "orderId") ?? "-"}</td>
+                      <td>{getDate(getId(order, "ORDER_DATE", "orderDate")) || "-"}</td>
+                      <td>
+                        Rs. {Number(
+                          getId(order, "TOTAL_AMOUNT", "totalAmount") ?? 0
+                        ).toLocaleString()}
+                      </td>
+                      <td>{getId(order, "ORDER_STATUS", "orderStatus") ?? "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* CART AND CHECKOUT */}
       {activePage === "Cart" && (
         <section className="menu-section">
           <h1>Shopping Cart</h1>
@@ -539,44 +1997,50 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
           {cart.length === 0 ? (
             <div>
               <h2>Your Cart is Empty!</h2>
-
-              <button onClick={() => setActivePage("Menu")}>
+              <button onClick={() => navigate("Menu")}>
                 Explore Menu
               </button>
             </div>
           ) : (
             <>
               <div className="menu-grid">
-                {cart.map((item) => (
-                  <div className="menu-card" key={item.ITEM_ID}>
-                    <h3>{item.ITEM_NAME}</h3>
+                {cart.map((item) => {
+                  const id = getId(item, "ITEM_ID", "itemId");
 
-                    <h4>
-                      Rs. {Number(item.PRICE).toLocaleString()}
-                    </h4>
+                  return (
+                    <div className="menu-card" key={id}>
+                      <h3>{getId(item, "ITEM_NAME", "itemName")}</h3>
 
-                    <p>Quantity: {item.quantity}</p>
+                      <h4>
+                        Rs. {Number(
+                          getId(item, "PRICE", "price") ?? 0
+                        ).toLocaleString()}
+                      </h4>
 
-                    <p>
-                      Subtotal: Rs.{" "}
-                      {(
-                        Number(item.PRICE) * item.quantity
-                      ).toLocaleString()}
-                    </p>
+                      <p>Quantity: {item.quantity}</p>
 
-                    <button onClick={() => decreaseQuantity(item.ITEM_ID)}>
-                      -
-                    </button>
+                      <p>
+                        Subtotal: Rs.{" "}
+                        {(
+                          Number(getId(item, "PRICE", "price") ?? 0) *
+                          item.quantity
+                        ).toLocaleString()}
+                      </p>
 
-                    <button onClick={() => increaseQuantity(item.ITEM_ID)}>
-                      +
-                    </button>
+                      <button onClick={() => decreaseQuantity(id)}>
+                        -
+                      </button>
 
-                    <button onClick={() => removeItem(item.ITEM_ID)}>
-                      Remove
-                    </button>
-                  </div>
-                ))}
+                      <button onClick={() => increaseQuantity(id)}>
+                        +
+                      </button>
+
+                      <button onClick={() => removeItem(id)}>
+                        Remove
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
 
               <h2>
@@ -589,29 +2053,26 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
 
               <form onSubmit={placeOrder} className="checkout-form">
                 <input
-                  type="text"
                   name="firstName"
                   placeholder="First Name"
                   value={customer.firstName}
-                  onChange={handleCustomerChange}
+                  onChange={handleCheckoutChange}
                   required
                 />
 
                 <input
-                  type="text"
                   name="lastName"
                   placeholder="Last Name"
                   value={customer.lastName}
-                  onChange={handleCustomerChange}
+                  onChange={handleCheckoutChange}
                   required
                 />
 
                 <input
-                  type="tel"
                   name="phone"
                   placeholder="Phone Number"
                   value={customer.phone}
-                  onChange={handleCustomerChange}
+                  onChange={handleCheckoutChange}
                   required
                 />
 
@@ -620,15 +2081,14 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
                   name="email"
                   placeholder="Email Address"
                   value={customer.email}
-                  onChange={handleCustomerChange}
+                  onChange={handleCheckoutChange}
                   required
                 />
 
                 <select
                   name="gender"
                   value={customer.gender}
-                  onChange={handleCustomerChange}
-                  required
+                  onChange={handleCheckoutChange}
                 >
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
@@ -638,14 +2098,17 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
                 <select
                   name="branchId"
                   value={customer.branchId}
-                  onChange={handleCustomerChange}
+                  onChange={handleCheckoutChange}
                   required
                 >
                   <option value="">Select Branch</option>
 
                   {branches.map((branch) => (
-                    <option key={branch.id} value={branch.id}>
-                      {branch.name}
+                    <option
+                      key={getId(branch, "BRANCH_ID", "branchId")}
+                      value={getId(branch, "BRANCH_ID", "branchId")}
+                    >
+                      {getId(branch, "BRANCH_NAME", "branchName")}
                     </option>
                   ))}
                 </select>
@@ -653,7 +2116,7 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
                 <select
                   name="orderType"
                   value={customer.orderType}
-                  onChange={handleCustomerChange}
+                  onChange={handleCheckoutChange}
                 >
                   <option value="Delivery">Delivery</option>
                   <option value="Dine-In">Dine-In</option>
@@ -663,14 +2126,16 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
                 <select
                   name="paymentMethod"
                   value={customer.paymentMethod}
-                  onChange={handleCustomerChange}
+                  onChange={handleCheckoutChange}
                 >
                   <option value="Cash">Cash</option>
                   <option value="Card">Card</option>
                   <option value="Online">Online</option>
                 </select>
 
-                {error && <p className="dashboard-error">{error}</p>}
+                {error && (
+                  <p className="dashboard-error">{error}</p>
+                )}
 
                 <button type="submit" disabled={checkoutLoading}>
                   {checkoutLoading ? "Placing Order..." : "Place Order"}
@@ -691,8 +2156,7 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
           <h3>Payment ID: {success.paymentId}</h3>
 
           <h2>
-            Total: Rs.{" "}
-            {Number(success.totalAmount).toLocaleString()}
+            Total: Rs. {Number(success.totalAmount).toLocaleString()}
           </h2>
 
           <p>Order Status: {success.orderStatus}</p>
@@ -701,7 +2165,7 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
           <button
             onClick={() => {
               setSuccess(null);
-              setActivePage("Menu");
+              navigate("Menu");
             }}
           >
             Continue Shopping
@@ -713,9 +2177,8 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
       {activePage === "About" && (
         <section className="info-section">
           <h1>About KFC</h1>
-
           <p>
-            Welcome to our KFC Restaurant Management System.
+            Welcome to KFC Restaurant Management System.
             Explore our menu and enjoy your favourite food.
           </p>
         </section>
@@ -738,7 +2201,6 @@ value: "Rs. " + Number(dashboard.totalRevenue).toLocaleString(),          icon: 
         <p>Restaurant Management System</p>
         <p>© 2026 KFC Project</p>
       </footer>
-
     </div>
   );
 }
