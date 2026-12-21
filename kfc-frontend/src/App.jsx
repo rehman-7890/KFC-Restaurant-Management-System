@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import api from "./api";
 import "./App.css";
@@ -127,13 +126,14 @@ function App() {
   const [aiOpen, setAiOpen] = useState(false);
   const [aiInput, setAiInput] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
+
   const [aiMessages, setAiMessages] = useState([
-    {
-      role: "assistant",
-      text: "Assalamualaikum! Welcome to KFC. I am your Smart AI Assistant. Ask me about our menu, prices or food recommendations.",
-      items: []
-    }
-  ]);
+  {
+    role: "assistant",
+    text: "Assalamualaikum! Welcome to KFC. I am your Smart AI Assistant. How can I help you today?",
+    items: []
+  }
+]);
 
   // DASHBOARD
   const [dashboard, setDashboard] = useState(null);
@@ -932,35 +932,51 @@ function App() {
   );
 
   // SMART AI ASSISTANT
-  const sendAIMessage = async (e) => {
-    e.preventDefault();
+  const sendAIMessage = async (e, presetMessage = "") => {
 
-    const message = aiInput.trim();
+    if (e) {
+      e.preventDefault();
+    }
+
+    const message = presetMessage || aiInput.trim();
 
     if (!message || aiLoading) return;
 
     setAiMessages((previous) => [
       ...previous,
-      { role: "user", text: message, items: [] }
+      {
+        role: "user",
+        text: message,
+        items: []
+      }
     ]);
+
     setAiInput("");
     setAiLoading(true);
 
     try {
-      const response = await api.post("/ai/chat", { message });
+
+      const response = await api.post("/ai/chat", {
+        message
+      });
+
       const data = response.data ?? {};
 
       let aiItems = [];
 
       if (Array.isArray(data.items) && data.items.length > 0) {
+
         aiItems = data.items.map((item) => ({
           itemId: item.itemId ?? item.ITEM_ID,
           itemName: item.itemName ?? item.ITEM_NAME,
           price: item.price ?? item.PRICE,
           quantity: Number(item.quantity ?? 1),
-          availability: item.availability ?? item.AVAILABILITY ?? "Available"
+          availability:
+            item.availability ?? item.AVAILABILITY ?? "Available"
         }));
+
       } else if (Array.isArray(data.menu) && data.menu.length > 0) {
+
         aiItems = data.menu.map((item) => ({
           itemId: item.ITEM_ID ?? item.itemId,
           itemName: item.ITEM_NAME ?? item.itemName,
@@ -968,17 +984,24 @@ function App() {
           quantity: 1,
           availability: item.AVAILABILITY ?? item.availability
         }));
+
       }
 
       setAiMessages((previous) => [
         ...previous,
         {
           role: "assistant",
-          text: data.reply ?? "I could not understand that request. Please try again.",
-          items: aiItems
+          text: data.reply ??
+            "I could not understand that request. Please try again.",
+          items: aiItems,
+          quickReplies: Array.isArray(data.quickReplies)
+            ? data.quickReplies
+            : []
         }
       ]);
+
     } catch (error) {
+
       console.error("AI Assistant Error:", error);
 
       setAiMessages((previous) => [
@@ -986,12 +1009,21 @@ function App() {
         {
           role: "assistant",
           text: "Sorry! I could not connect to the server. Please check that the backend is running and try again.",
-          items: []
+          items: [],
+          quickReplies: []
         }
       ]);
+
     } finally {
+
       setAiLoading(false);
+
     }
+  };
+
+  // QUICK REPLY BUTTON CLICK
+  const handleAIQuickReply = (option) => {
+    sendAIMessage(null, option);
   };
 
   // Add AI-selected item to the existing shopping cart.
@@ -2566,6 +2598,7 @@ function App() {
                 >
                   <p>{message.text}</p>
 
+                  {/* AI FOOD ITEMS */}
                   {message.items?.length > 0 && (
                     <div className="ai-product-list">
                       {message.items.map((item, itemIndex) => {
@@ -2603,6 +2636,42 @@ function App() {
                       })}
                     </div>
                   )}
+
+                  {/* QUICK REPLY BUTTONS */}
+{message.quickReplies?.length > 0 && (
+  <div className="ai-quick-replies">
+    {message.quickReplies.map((option, optionIndex) => {
+
+      const icons = {
+        "View Menu": "🍔",
+        "Special Recommendations": "⭐",
+        "Check Prices": "💰",
+        "How to Place Order": "🛒",
+        "Show Burgers": "🍔",
+        "Show Drinks": "🥤",
+        "Branch Information": "📍",
+        "Contact Us": "📞"
+      };
+
+      return (
+        <button
+          type="button"
+          key={`${option}-${optionIndex}`}
+          className="ai-quick-reply-btn"
+          disabled={aiLoading}
+          onClick={() => handleAIQuickReply(option)}
+        >
+          <span className="ai-reply-icon">
+            {icons[option] || "✨"}
+          </span>
+
+          <span>{option}</span>
+        </button>
+      );
+    })}
+  </div>
+)}
+
                 </div>
               ))}
 

@@ -4,6 +4,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.regex.*;
 
 @Service
 public class SmartAIService {
@@ -29,35 +30,78 @@ public class SmartAIService {
             """
         );
 
-        // Greeting
-        if (input.matches(".*\\b(hi|hello|hey|salam|assalamualaikum)\\b.*")) {
-            response.put("reply",
-                "Welcome to KFC! How can I help you today? You can ask me about our menu, prices and food items.");
-            response.put("items", Collections.emptyList());
-            return response;
-        }
-
-        // Show menu
-        if (input.contains("menu") || input.contains("what do you have")) {
-            response.put("reply", "Here is our available KFC menu:");
-            response.put("menu", menu);
-            response.put("items", Collections.emptyList());
-            return response;
-        }
-
-        // Search and recommend items
-        List<Map<String, Object>> matchedItems = new ArrayList<>();
+        List<Map<String, Object>> availableMenu = new ArrayList<>();
 
         for (Map<String, Object> item : menu) {
+            if ("Available".equalsIgnoreCase(
+                    String.valueOf(item.get("AVAILABILITY")))) {
+                availableMenu.add(item);
+            }
+        }
 
-            String name = item.get("ITEM_NAME").toString().toLowerCase();
+        // QUICK REPLY OPTIONS
+        List<String> quickReplies = Arrays.asList(
+            "View Menu",
+            "Special Recommendations",
+            "Check Prices",
+            "How to Place Order",
+            "Show Burgers",
+            "Show Drinks",
+            "Branch Information",
+            "Contact Us"
+        );
+
+        // 1. Interactive Welcome Greeting
+
+        boolean salamGreeting = input.matches(
+            ".*\\b(salam|salaam|assalamualaikum|assalamu alaikum)\\b.*"
+        );
+
+        boolean normalGreeting = input.matches(
+            ".*\\b(hi|hello|hey)\\b.*"
+        );
+
+        if (salamGreeting || normalGreeting) {
+
+            String greeting;
+
+            if (salamGreeting) {
+                greeting =
+                    "Wa Alaikum Assalam! Welcome to KFC. " +
+                    "How can I help you today?";
+            } else {
+                greeting =
+                    "Hello Sir! Welcome to KFC. " +
+                    "How can I help you today?";
+            }
+
+            response.put("reply", greeting);
+            response.put("items", Collections.emptyList());
+            response.put("quickReplies", quickReplies);
+
+            return response;
+        }
+
+        // 2. Show complete menu
+        if (containsAny(input, "menu", "what do you have",
+                "show food", "available food")) {
+
+            response.put("reply", "Here is our available KFC menu:");
+            response.put("menu", availableMenu);
+            response.put("items", Collections.emptyList());
+
+            return response;
+        }
+
+        // 3. Match exact food item names
+        List<Map<String, Object>> matchedItems = new ArrayList<>();
+
+        for (Map<String, Object> item : availableMenu) {
+
+            String name = String.valueOf(item.get("ITEM_NAME"))
+                    .toLowerCase();
 
             if (input.contains(name)) {
-
-                if (!item.get("AVAILABILITY").toString()
-                        .equalsIgnoreCase("Available")) {
-                    continue;
-                }
 
                 Map<String, Object> selected = new HashMap<>();
 
@@ -70,52 +114,319 @@ public class SmartAIService {
             }
         }
 
+        // 4. Specific item price
         if (!matchedItems.isEmpty()) {
 
+            if (containsAny(input, "price", "rate",
+                    "how much", "kitne ka", "cost")) {
+
+                Map<String, Object> item = matchedItems.get(0);
+
+                return reply(response,
+                    item.get("ITEM_NAME") + " costs Rs. " +
+                    item.get("PRICE") + " according to our menu."
+                );
+            }
+
             response.put("reply",
-                "I found your requested items! Please review them and add them to your cart.");
+                "I found your requested food items! You can add them to your cart."
+            );
 
             response.put("items", matchedItems);
 
             return response;
         }
 
-        // Price question
-        if (input.contains("price") || input.contains("rate") ||
-                input.contains("kitne ka") || input.contains("how much")) {
+        // 5. Price question
+        if (containsAny(input, "price", "rate",
+                "how much", "kitne ka", "cost")) {
 
-            response.put("reply",
-                "Please mention the food item name so I can check its price from our menu.");
+            return reply(response,
+                "Which food item would you like to know the price of? " +
+                "I can check its actual price from our menu."
+            );
+        }
 
-            response.put("items", Collections.emptyList());
+        // 6. Cheapest item
+        if (containsAny(input, "cheapest", "lowest price",
+                "most affordable", "sab se sasta", "sasti item")) {
 
-            return response;
+            if (availableMenu.isEmpty()) {
+                return reply(response,
+                    "Currently no available food items found."
+                );
+            }
+
+            Map<String, Object> cheapest = availableMenu.stream()
+                .min(Comparator.comparingDouble(this::getPrice))
+                .get();
+
+            return reply(response,
+                "Our lowest-priced available item is " +
+                cheapest.get("ITEM_NAME") +
+                " for Rs. " + cheapest.get("PRICE") + "."
+            );
+        }
+
+        // 7. Budget-based food search
+        if (containsAny(input, "under", "below",
+                "less than", "within budget")) {
+
+            Matcher matcher = Pattern.compile(
+                "(?:under|below|less than|within budget)\\s*(?:rs\\.?\\s*)?(\\d+)"
+            ).matcher(input);
+
+            if (matcher.find()) {
+
+                double budget = Double.parseDouble(matcher.group(1));
+
+                List<Map<String, Object>> results = new ArrayList<>();
+
+                for (Map<String, Object> item : availableMenu) {
+                    if (getPrice(item) <= budget) {
+                        results.add(item);
+                    }
+                }
+
+                return showResults(response, results,
+                    "Available food items within Rs. " + budget + ":");
+            }
+        }
+
+        // 8. Burger recommendations
+        if (containsAny(input, "burger", "burgers")) {
+
+            List<Map<String, Object>> results =
+                filterMenu(availableMenu, "burger");
+
+            return showResults(response, results,
+                "Here are our available burgers:");
+        }
+
+        // 9. Drinks
+        if (containsAny(input, "drink", "drinks",
+                "beverage", "beverages", "cold drink", "juice")) {
+
+            List<Map<String, Object>> results =
+                filterMenu(availableMenu,
+                    "drink", "beverage", "pepsi",
+                    "cola", "water", "juice");
+
+            return showResults(response, results,
+                "Here are the available drinks:");
+        }
+
+        // 10. Spicy food
+        if (containsAny(input, "spicy", "spice",
+                "hot", "masalaydar", "masaledar")) {
+
+            List<Map<String, Object>> results =
+                filterMenu(availableMenu,
+                    "spicy", "spice", "hot");
+
+            return showResults(response, results,
+                "Here are the menu items matching your spicy food preference:");
+        }
+
+        // 11. Special recommendations
+        if (containsAny(input, "special", "something good",
+                "something delicious", "recommend",
+                "suggest", "what should i order",
+                "best food", "best item")) {
+
+            List<Map<String, Object>> results =
+                filterMenu(availableMenu,
+                    "special", "deal", "combo",
+                    "bucket", "meal", "box");
+
+            if (results.isEmpty()) {
+                results = new ArrayList<>(
+                    availableMenu.subList(
+                        0, Math.min(3, availableMenu.size())
+                    )
+                );
+            }
+
+            return showResults(response, results,
+                "Here are some recommendations from our available menu:");
+        }
+
+        // 12. Food for two people
+        if (containsAny(input, "for two", "two people",
+                "2 people", "couple", "for 2")) {
+
+            List<Map<String, Object>> results =
+                filterMenu(availableMenu,
+                    "deal", "combo", "bucket", "meal", "box");
+
+            if (results.isEmpty()) {
+                results = new ArrayList<>(
+                    availableMenu.subList(
+                        0, Math.min(3, availableMenu.size())
+                    )
+                );
+            }
+
+            return showResults(response, results,
+                "Here are some available meal and combo options:");
+        }
+
+        // 13. Ordering help
+        if (containsAny(input, "how to order",
+                "how can i order", "place an order",
+                "ordering", "how do i order",
+                "order food", "how to place")) {
+
+            return reply(response,
+                "Ordering is easy! Follow these steps:\n" +
+                "1. Open our Menu page.\n" +
+                "2. Select your favourite food items.\n" +
+                "3. Click Add to Cart.\n" +
+                "4. Open your Cart and review your order.\n" +
+                "5. Proceed to Checkout.\n" +
+                "6. Complete your order and payment."
+            );
+        }
+
+        // 14. Branch information
+        if (containsAny(input, "branch information",
+                "branches", "branch details",
+                "branch location", "locations")) {
+
+            return reply(response,
+                "You can visit the Branches section of our KFC " +
+                "Restaurant Management System to explore available branches."
+            );
+        }
+
+        // 15. Contact information
+        if (containsAny(input, "contact", "phone number",
+                "email", "address", "contact details")) {
+
+            return reply(response,
+                "Please visit the Contact page of our KFC Restaurant " +
+                "Management System for available contact information."
+            );
+        }
+
+        // 16. Thanks
+        if (containsAny(input, "thanks", "thank you", "shukriya")) {
+
+            return reply(response,
+                "You're welcome! Thank you for choosing KFC. Enjoy your meal!"
+            );
+        }
+
+        // 17. Goodbye
+        if (containsAny(input, "bye", "goodbye", "see you")) {
+
+            return reply(response,
+                "Thank you for visiting KFC! Have a great day."
+            );
         }
 
         // Default response
-        response.put("reply",
-            "I can help you with KFC menu, prices, burgers, drinks and ordering. Please mention the food item you are interested in.");
+        return reply(response,
+            "I can help you explore our menu, find prices, recommend food, " +
+            "discover burgers and drinks, and guide you through ordering. " +
+            "What would you like to know?"
+        );
+    }
 
+    // Create text response
+    private Map<String, Object> reply(
+            Map<String, Object> response, String message) {
+
+        response.put("reply", message);
         response.put("items", Collections.emptyList());
 
         return response;
     }
 
+    // Check keywords
+    private boolean containsAny(String input, String... keywords) {
+
+        for (String keyword : keywords) {
+            if (input.contains(keyword)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Search menu by name and description
+    private List<Map<String, Object>> filterMenu(
+            List<Map<String, Object>> menu,
+            String... keywords) {
+
+        List<Map<String, Object>> results = new ArrayList<>();
+
+        for (Map<String, Object> item : menu) {
+
+            String name = String.valueOf(item.get("ITEM_NAME"))
+                    .toLowerCase();
+
+            String description = String.valueOf(
+                item.get("DESCRIPTION") == null
+                    ? ""
+                    : item.get("DESCRIPTION")
+            ).toLowerCase();
+
+            for (String keyword : keywords) {
+
+                if (name.contains(keyword) ||
+                        description.contains(keyword)) {
+
+                    results.add(item);
+                    break;
+                }
+            }
+        }
+
+        return results;
+    }
+
+    // Display menu results
+    private Map<String, Object> showResults(
+            Map<String, Object> response,
+            List<Map<String, Object>> results,
+            String message) {
+
+        if (results.isEmpty()) {
+            return reply(response,
+                "Sorry! I could not find matching available items in our menu."
+            );
+        }
+
+        response.put("reply", message);
+        response.put("menu", results);
+        response.put("items", Collections.emptyList());
+
+        return response;
+    }
+
+    // Get price
+    private double getPrice(Map<String, Object> item) {
+
+        Object price = item.get("PRICE");
+
+        if (price instanceof Number) {
+            return ((Number) price).doubleValue();
+        }
+
+        return Double.parseDouble(String.valueOf(price));
+    }
+
+    // Extract quantity
     private int extractQuantity(String input) {
 
-        String[] words = input.split("\\s+");
+        Matcher matcher = Pattern.compile(
+            "\\b([1-9]|1[0-9]|20)\\b"
+        ).matcher(input);
 
-        for (int i = 0; i < words.length; i++) {
-
-            try {
-                int quantity = Integer.parseInt(words[i]);
-
-                if (quantity > 0 && quantity <= 20) {
-                    return quantity;
-                }
-
-            } catch (NumberFormatException ignored) {
-            }
+        if (matcher.find()) {
+            return Integer.parseInt(matcher.group(1));
         }
 
         if (input.contains("two")) return 2;
