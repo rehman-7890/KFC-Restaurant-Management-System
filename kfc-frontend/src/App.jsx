@@ -123,11 +123,29 @@ function App() {
   const [success, setSuccess] = useState(null);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
 
+  // SMART AI ASSISTANT
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiInput, setAiInput] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiMessages, setAiMessages] = useState([
+    {
+      role: "assistant",
+      text: "Assalamualaikum! Welcome to KFC. I am your Smart AI Assistant. Ask me about our menu, prices or food recommendations.",
+      items: []
+    }
+  ]);
+
   // DASHBOARD
   const [dashboard, setDashboard] = useState(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState("");
   const [recentOrders, setRecentOrders] = useState([]);
+
+  // ORDER STATUS MANAGEMENT
+  const [orderStatusDrafts, setOrderStatusDrafts] = useState({});
+  const [orderStatusSaving, setOrderStatusSaving] = useState(null);
+  const [orderStatusMessage, setOrderStatusMessage] = useState("");
+  const [orderStatusError, setOrderStatusError] = useState("");
 
   // EMPLOYEES
   const [employees, setEmployees] = useState([]);
@@ -259,7 +277,11 @@ function App() {
   };
 
   useEffect(() => {
-    if (activePage !== "Dashboard" && activePage !== "Orders" && activePage !== "Reports") {
+    if (
+      activePage !== "Dashboard" &&
+      activePage !== "Orders" &&
+      activePage !== "Reports"
+    ) {
       return;
     }
 
@@ -302,6 +324,70 @@ function App() {
       ignore = true;
     };
   }, [activePage]);
+
+  // UPDATE ORDER STATUS
+  const updateOrderStatus = async (orderId, newStatus) => {
+    try {
+      setOrderStatusSaving(orderId);
+      setOrderStatusMessage("");
+      setOrderStatusError("");
+
+      const response = await api.put(
+        `/orders/${orderId}/status`,
+        {
+          orderStatus: newStatus
+        }
+      );
+
+      if (
+        response.data !==
+        "Order Status Updated Successfully!"
+      ) {
+        setOrderStatusError(
+          typeof response.data === "string"
+            ? response.data
+            : "Unable to update order status."
+        );
+        return;
+      }
+
+      setRecentOrders((previous) =>
+        previous.map((order) => {
+          const id = getId(order, "ORDER_ID", "orderId");
+
+          if (String(id) === String(orderId)) {
+            return {
+              ...order,
+              ORDER_STATUS: newStatus,
+              orderStatus: newStatus
+            };
+          }
+
+          return order;
+        })
+      );
+
+      setOrderStatusDrafts((previous) => {
+        const updated = { ...previous };
+        delete updated[orderId];
+        return updated;
+      });
+
+      setOrderStatusMessage(
+        `Order #${orderId} status updated to ${newStatus} successfully!`
+      );
+
+    } catch (err) {
+      console.error("Order Status Update Error:", err);
+
+      setOrderStatusError(
+        err.response?.data?.message ||
+        "Unable to update order status. Please try again."
+      );
+    } finally {
+      setOrderStatusSaving(null);
+    }
+  };
 
   // EMPLOYEE MANAGEMENT
   const loadEmployees = async () => {
@@ -844,6 +930,101 @@ function App() {
       total + Number(getId(item, "PRICE", "price") ?? 0) * item.quantity,
     0
   );
+
+  // SMART AI ASSISTANT
+  const sendAIMessage = async (e) => {
+    e.preventDefault();
+
+    const message = aiInput.trim();
+
+    if (!message || aiLoading) return;
+
+    setAiMessages((previous) => [
+      ...previous,
+      { role: "user", text: message, items: [] }
+    ]);
+    setAiInput("");
+    setAiLoading(true);
+
+    try {
+      const response = await api.post("/ai/chat", { message });
+      const data = response.data ?? {};
+
+      let aiItems = [];
+
+      if (Array.isArray(data.items) && data.items.length > 0) {
+        aiItems = data.items.map((item) => ({
+          itemId: item.itemId ?? item.ITEM_ID,
+          itemName: item.itemName ?? item.ITEM_NAME,
+          price: item.price ?? item.PRICE,
+          quantity: Number(item.quantity ?? 1),
+          availability: item.availability ?? item.AVAILABILITY ?? "Available"
+        }));
+      } else if (Array.isArray(data.menu) && data.menu.length > 0) {
+        aiItems = data.menu.map((item) => ({
+          itemId: item.ITEM_ID ?? item.itemId,
+          itemName: item.ITEM_NAME ?? item.itemName,
+          price: item.PRICE ?? item.price,
+          quantity: 1,
+          availability: item.AVAILABILITY ?? item.availability
+        }));
+      }
+
+      setAiMessages((previous) => [
+        ...previous,
+        {
+          role: "assistant",
+          text: data.reply ?? "I could not understand that request. Please try again.",
+          items: aiItems
+        }
+      ]);
+    } catch (error) {
+      console.error("AI Assistant Error:", error);
+
+      setAiMessages((previous) => [
+        ...previous,
+        {
+          role: "assistant",
+          text: "Sorry! I could not connect to the server. Please check that the backend is running and try again.",
+          items: []
+        }
+      ]);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  // Add AI-selected item to the existing shopping cart.
+  const addAIItemToCart = (item) => {
+    const itemId = item.itemId ?? item.ITEM_ID;
+    const quantity = Math.max(1, Number(item.quantity ?? 1));
+
+    const cartItem = {
+      ITEM_ID: itemId,
+      ITEM_NAME: item.itemName ?? item.ITEM_NAME,
+      PRICE: item.price ?? item.PRICE,
+      quantity
+    };
+
+    setCart((previous) => {
+      const existing = previous.find(
+        (row) => String(getId(row, "ITEM_ID", "itemId")) === String(itemId)
+      );
+
+      if (existing) {
+        return previous.map((row) =>
+          String(getId(row, "ITEM_ID", "itemId")) === String(itemId)
+            ? {
+                ...row,
+                quantity: Number(row.quantity ?? 0) + quantity
+              }
+            : row
+        );
+      }
+
+      return [...previous, cartItem];
+    });
+  };
 
   // CHECKOUT
   const handleCheckoutChange = (e) => {
@@ -1790,20 +1971,42 @@ function App() {
       {/* ORDERS */}
       {activePage === "Orders" && (
         <section className="employee-section">
+
           <div className="employee-heading">
             <h1>Order Management</h1>
-            <p>View all restaurant orders.</p>
+            <p>View and manage all restaurant orders.</p>
           </div>
 
           <div className="employee-list-card">
+
             <h2>All Orders</h2>
+
+            {orderStatusMessage && (
+              <p className="employee-message">
+                {orderStatusMessage}
+              </p>
+            )}
+
+            {orderStatusError && (
+              <p className="employee-message employee-error">
+                {orderStatusError}
+              </p>
+            )}
+
+            {dashboardError && (
+              <p className="employee-message employee-error">
+                {dashboardError}
+              </p>
+            )}
 
             <button
               className="refresh-btn"
               onClick={loadDashboard}
               disabled={dashboardLoading}
             >
-              ↻ Refresh Orders
+              {dashboardLoading
+                ? "Refreshing..."
+                : "↻ Refresh Orders"}
             </button>
 
             {dashboardLoading ? (
@@ -1811,8 +2014,11 @@ function App() {
             ) : recentOrders.length === 0 ? (
               <p>No orders available.</p>
             ) : (
+
               <div className="table-container">
+
                 <table>
+
                   <thead>
                     <tr>
                       <th>Order ID</th>
@@ -1822,34 +2028,161 @@ function App() {
                       <th>Order Date</th>
                       <th>Order Type</th>
                       <th>Amount</th>
-                      <th>Status</th>
+                      <th>Current Status</th>
+                      <th>Update Status</th>
                     </tr>
                   </thead>
 
                   <tbody>
-                    {recentOrders.map((order, index) => (
-                      <tr key={getId(order, "ORDER_ID", "orderId") ?? index}>
-                        <td>{getId(order, "ORDER_ID", "orderId") ?? "-"}</td>
-                        <td>{getId(order, "CUSTOMER_ID", "customerId") ?? "-"}</td>
-                        <td>{getId(order, "BRANCH_ID", "branchId") ?? "-"}</td>
-                        <td>{getId(order, "EMPLOYEE_ID", "employeeId") ?? "-"}</td>
-                        <td>{getDate(getId(order, "ORDER_DATE", "orderDate")) || "-"}</td>
-                        <td>{getId(order, "ORDER_TYPE", "orderType") ?? "-"}</td>
-                        <td>
-                          Rs. {Number(
-                            getId(order, "TOTAL_AMOUNT", "totalAmount") ?? 0
-                          ).toLocaleString()}
-                        </td>
-                        <td>{getId(order, "ORDER_STATUS", "orderStatus") ?? "-"}</td>
-                      </tr>
-                    ))}
+
+                    {recentOrders.map((order, index) => {
+
+                      const orderId = getId(
+                        order,
+                        "ORDER_ID",
+                        "orderId"
+                      );
+
+                      const currentStatus =
+                        getId(
+                          order,
+                          "ORDER_STATUS",
+                          "orderStatus"
+                        ) ?? "Pending";
+
+                      const selectedStatus =
+                        orderStatusDrafts[orderId] ?? currentStatus;
+
+                      return (
+                        <tr key={orderId ?? index}>
+
+                          <td>{orderId ?? "-"}</td>
+
+                          <td>
+                            {getId(
+                              order,
+                              "CUSTOMER_ID",
+                              "customerId"
+                            ) ?? "-"}
+                          </td>
+
+                          <td>
+                            {getId(
+                              order,
+                              "BRANCH_ID",
+                              "branchId"
+                            ) ?? "-"}
+                          </td>
+
+                          <td>
+                            {getId(
+                              order,
+                              "EMPLOYEE_ID",
+                              "employeeId"
+                            ) ?? "-"}
+                          </td>
+
+                          <td>
+                            {getDate(
+                              getId(
+                                order,
+                                "ORDER_DATE",
+                                "orderDate"
+                              )
+                            ) || "-"}
+                          </td>
+
+                          <td>
+                            {getId(
+                              order,
+                              "ORDER_TYPE",
+                              "orderType"
+                            ) ?? "-"}
+                          </td>
+
+                          <td>
+                            Rs. {Number(
+                              getId(
+                                order,
+                                "TOTAL_AMOUNT",
+                                "totalAmount"
+                              ) ?? 0
+                            ).toLocaleString()}
+                          </td>
+
+                          <td>
+                            <strong>{currentStatus}</strong>
+                          </td>
+
+                          <td>
+                            <div className="employee-actions">
+
+                              <select
+                                value={selectedStatus}
+                                disabled={orderStatusSaving === orderId}
+                                onChange={(e) => {
+                                  setOrderStatusDrafts((previous) => ({
+                                    ...previous,
+                                    [orderId]: e.target.value
+                                  }));
+
+                                  setOrderStatusMessage("");
+                                  setOrderStatusError("");
+                                }}
+                              >
+                                <option value="Pending">
+                                  Pending
+                                </option>
+
+                                <option value="Preparing">
+                                  Preparing
+                                </option>
+
+                                <option value="Completed">
+                                  Completed
+                                </option>
+
+                                <option value="Cancelled">
+                                  Cancelled
+                                </option>
+                              </select>
+
+                              <button
+                                type="button"
+                                disabled={
+                                  orderStatusSaving === orderId ||
+                                  selectedStatus === currentStatus
+                                }
+                                onClick={() =>
+                                  updateOrderStatus(
+                                    orderId,
+                                    selectedStatus
+                                  )
+                                }
+                              >
+                                {orderStatusSaving === orderId
+                                  ? "Updating..."
+                                  : "Update"}
+                              </button>
+
+                            </div>
+                          </td>
+
+                        </tr>
+                      );
+                    })}
+
                   </tbody>
+
                 </table>
+
               </div>
             )}
 
             <p>Total Orders: {recentOrders.length}</p>
+
           </div>
+
         </section>
       )}
 
@@ -2194,6 +2527,116 @@ function App() {
           </p>
         </section>
       )}
+
+      {/* SMART AI ASSISTANT */}
+      <div className="ai-assistant">
+        {!aiOpen && (
+          <button
+            type="button"
+            className="ai-chat-toggle"
+            onClick={() => setAiOpen(true)}
+          >
+            🤖 Ask AI
+          </button>
+        )}
+
+        {aiOpen && (
+          <div className="ai-chat-panel">
+            <div className="ai-chat-header">
+              <div>
+                <h3>🤖 KFC Smart Assistant</h3>
+                <span>Online • Ready to help</span>
+              </div>
+
+              <button
+                type="button"
+                className="ai-close-btn"
+                onClick={() => setAiOpen(false)}
+                aria-label="Close AI assistant"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="ai-chat-body">
+              {aiMessages.map((message, index) => (
+                <div
+                  key={index}
+                  className={`ai-message ${message.role}`}
+                >
+                  <p>{message.text}</p>
+
+                  {message.items?.length > 0 && (
+                    <div className="ai-product-list">
+                      {message.items.map((item, itemIndex) => {
+                        const itemId = item.itemId ?? item.ITEM_ID;
+                        const itemName = item.itemName ?? item.ITEM_NAME;
+                        const itemPrice = Number(item.price ?? item.PRICE ?? 0);
+                        const quantity = Number(item.quantity ?? 1);
+                        const availability =
+                          item.availability ?? item.AVAILABILITY ?? "Available";
+                        const unavailable =
+                          String(availability).toLowerCase() !== "available";
+
+                        return (
+                          <div
+                            className="ai-product-card"
+                            key={`${itemId}-${itemIndex}`}
+                          >
+                            <div>
+                              <h4>{itemName}</h4>
+                              <p>Rs. {itemPrice.toLocaleString()}</p>
+                              {quantity > 1 && (
+                                <small>Quantity: {quantity}</small>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={unavailable}
+                              onClick={() => addAIItemToCart(item)}
+                            >
+                              {unavailable ? "Unavailable" : "Add to Cart"}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {aiLoading && (
+                <div className="ai-message assistant">
+                  <p>Thinking...</p>
+                </div>
+              )}
+            </div>
+
+            <div className="ai-cart-summary">
+              🛒 Your Cart Total: Rs. {totalAmount.toLocaleString()}
+            </div>
+
+            <form className="ai-chat-input-row" onSubmit={sendAIMessage}>
+              <input
+                type="text"
+                placeholder="Ask about food or prices..."
+                value={aiInput}
+                onChange={(e) => setAiInput(e.target.value)}
+                disabled={aiLoading}
+              />
+
+              <button
+                type="submit"
+                disabled={aiLoading || !aiInput.trim()}
+                aria-label="Send message"
+              >
+                ➤
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
 
       {/* FOOTER */}
       <footer>
